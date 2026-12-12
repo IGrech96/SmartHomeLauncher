@@ -6,6 +6,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -62,21 +64,10 @@ private fun LauncherUi() {
     var themeChoice by remember { mutableStateOf(prefs.getString("theme", "SYSTEM") ?: "SYSTEM") }
     val systemDark = isSystemInDarkTheme()
     val dark = themeChoice == "DARK" || themeChoice == "AMOLED" || (themeChoice == "SYSTEM" && systemDark)
-    // Home Assistant has its own theme system; pass the selected theme in its URL.
-    // The built-in "dark" and "default" themes work without installing custom themes.
-    val homeAssistantTheme = if (dark) "dark" else "default"
-    val homeAssistantUrl = remember(url, homeAssistantTheme) {
-        Uri.parse(url).buildUpon()
-            .clearQuery()
-            .apply {
-                val original = Uri.parse(url)
-                original.queryParameterNames.forEach { key ->
-                    if (key != "theme") original.getQueryParameters(key).forEach { value -> appendQueryParameter(key, value) }
-                }
-                appendQueryParameter("theme", homeAssistantTheme)
-            }
-            .build().toString()
-    }
+    // Keep the Home Assistant URL exactly as entered. Its theme is handled by
+    // WebView's darkening support below; a ?theme=dark query parameter does not
+    // reliably override the Home Assistant user's saved frontend profile.
+    val homeAssistantUrl = remember(url) { url.trim() }
     val colors = when (themeChoice) {
         "AMOLED" -> darkColorScheme(
             background = Color.Black, surface = Color.Black,
@@ -110,10 +101,12 @@ private fun LauncherUi() {
                             settings.loadWithOverviewMode = true
                             settings.useWideViewPort = true
                             webViewClient = WebViewClient()
+                            applyWebViewTheme(this, dark)
                             loadUrl(homeAssistantUrl)
                         }
                     },
                     update = { webView ->
+                        applyWebViewTheme(webView, dark)
                         if (webView.url != homeAssistantUrl) webView.loadUrl(homeAssistantUrl)
                     }
                 )
@@ -123,7 +116,9 @@ private fun LauncherUi() {
                     currentUrl = url,
                     onUrlChange = {
                         url = it
-                        prefs.edit().putString("url", it).apply()
+                        // commit() writes the value before returning, so it survives
+                        // immediate activity/process shutdowns after pressing Save.
+                        prefs.edit().putString("url", it.trim()).commit()
                     },
                     currentTheme = themeChoice,
                     onThemeChange = {
@@ -136,6 +131,24 @@ private fun LauncherUi() {
                     }
                 )
             }
+        }
+    }
+}
+
+
+/** Apply dark mode to web content, independently of Compose's own color scheme. */
+private fun applyWebViewTheme(webView: WebView, dark: Boolean) {
+    val settings = webView.settings
+    when {
+        WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING) -> {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, dark)
+        }
+        WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK) -> {
+            @Suppress("DEPRECATION")
+            WebSettingsCompat.setForceDark(
+                settings,
+                if (dark) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
+            )
         }
     }
 }

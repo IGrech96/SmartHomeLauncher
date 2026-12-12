@@ -2,6 +2,8 @@ package com.example.smarthomelauncher
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -19,7 +21,7 @@ fun SettingsScreen(
     var url by remember(currentUrl) { mutableStateOf(currentUrl) }
     var side by remember { mutableStateOf("LEFT") }
     Column(
-        modifier.fillMaxSize().padding(20.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium)
@@ -46,7 +48,7 @@ fun SettingsScreen(
             }
         }
         Text(
-            "Тема Home Assistant синхронизируется с лаунчером через встроенные темы default и dark. AMOLED Black оставляет интерфейс лаунчера чёрным, а Home Assistant использует тёмную тему.",
+            "Для тёмного режима лаунчер включает затемнение содержимого WebView. Если в Home Assistant принудительно закреплена светлая тема в профиле пользователя, она может иметь приоритет на отдельных экранах.",
             style = MaterialTheme.typography.bodySmall
         )
 
