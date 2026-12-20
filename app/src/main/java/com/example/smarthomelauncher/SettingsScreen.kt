@@ -102,12 +102,12 @@ fun SettingsScreen(
             dimMinutes = it.toInt().coerceIn(1, 59)
             if (offMinutes <= dimMinutes) offMinutes = dimMinutes + 1
         }, valueRange = 1f..59f, steps = 57)
-        Text("Этап 2: минимальная яркость через $offMinutes мин. бездействия")
+        Text("Этап 2: полностью затемнить экран через $offMinutes мин. бездействия")
         Slider(value = offMinutes.toFloat(), onValueChange = {
             offMinutes = it.toInt().coerceIn(dimMinutes + 1, 60)
         }, valueRange = (dimMinutes + 1).toFloat()..60f,
             steps = (60 - dimMinutes - 2).coerceAtLeast(0))
-        Text("Экран не блокируется: касание возвращает обычную яркость. Чтобы отслеживать касания в других приложениях, включи службу специальных возможностей.",
+        Text("Экран не блокируется и остается включенным: касание возвращает обычную яркость. Чтобы отслеживать касания в других приложениях до полного затемнения, включи службу специальных возможностей.",
             style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = onRequestAccessibility, modifier = Modifier.fillMaxWidth()) {
             Text("Включить пробуждение касанием")

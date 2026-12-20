@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageView
@@ -32,6 +33,7 @@ class SidebarService : Service() {
 
     private lateinit var windowManager: WindowManager
     private var sidebar: View? = null
+    private var blackout: View? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
     private var dimRunnable: Runnable? = null
@@ -77,7 +79,8 @@ class SidebarService : Service() {
     }
 
     private fun enterWakeOnTouchMode() {
-        setScreenBrightness(0.01f)
+        setScreenBrightness(0f)
+        if (::windowManager.isInitialized) showBlackout()
     }
 
     private fun setScreenBrightness(brightness: Float) {
@@ -86,6 +89,40 @@ class SidebarService : Service() {
             it.screenBrightness = brightness
             try { sidebar?.let { view -> windowManager.updateViewLayout(view, it) } } catch (_: Exception) { }
         }
+    }
+
+    private fun showBlackout() {
+        if (blackout != null || !Settings.canDrawOverlays(this)) return
+        val view = View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_DOWN) {
+                    removeBlackout()
+                    restoreBrightness()
+                    resetIdleTimer()
+                }
+                true
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+            PixelFormat.OPAQUE
+        ).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+        }
+        blackout = view
+        windowManager.addView(view, params)
+    }
+
+    private fun removeBlackout() {
+        blackout?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
+        blackout = null
     }
 
     private fun restoreBrightness() {
@@ -98,6 +135,7 @@ class SidebarService : Service() {
     }
 
     private fun removeSidebar() {
+        removeBlackout()
         sidebar?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
         sidebar = null
         layoutParams = null
@@ -151,7 +189,9 @@ class SidebarService : Service() {
             dp(SIDEBAR_WIDTH_DP), WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
