@@ -1,5 +1,7 @@
 package com.example.smarthomelauncher
 
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -28,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.example.smarthomelauncher.idle.ScreenLockAdminReceiver
 import com.example.smarthomelauncher.overlay.SidebarService
 
 class MainActivity : ComponentActivity() {
@@ -107,6 +110,16 @@ private fun LauncherUi(initialPage: String) {
                                     Uri.parse("package:${context.packageName}")))
                             },
                             onRequestAccessibility = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                            onRequestDeviceAdmin = {
+                                val admin = ComponentName(context, ScreenLockAdminReceiver::class.java)
+                                context.startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                                    putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+                                    putExtra(
+                                        DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                        "Разрешение нужно, чтобы автоматически блокировать экран после периода бездействия."
+                                    )
+                                })
+                            },
                             onHome = { page = "home" }
                         )
                     } else {

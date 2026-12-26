@@ -15,9 +15,35 @@ Android launcher for a Home Assistant wall panel, with a persistent left sidebar
 
 ## Build
 ```bash
-./gradlew assembleDebug
+./gradlew :app:assembleDebug
 ```
 APK: `app/build/outputs/apk/debug/app-debug.apk`
+
+## Install on an Android tablet
+Enable Developer options and USB debugging on the tablet, connect it to the host, and authorize the computer on the tablet when prompted. Then run these commands in the dev container:
+
+```bash
+adb devices -l
+adb -s YOUR_DEVICE_SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Build and install in one step with:
+
+```bash
+./gradlew :app:assembleDebug && adb -s YOUR_DEVICE_SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Repeat the `adb -s ... install` command for each tablet. If only one device is connected, `adb install -r app/build/outputs/apk/debug/app-debug.apk` can be used without `-s`. After installation, select Smart Home Launcher as the Home app if Android prompts you. Grant overlay access in the app; activate **screen lock** in Settings to let the idle timer use Android's standard lock screen. Accessibility access is optional and helps reset the timer while using other apps.
+
+### If a USB-connected tablet is not listed
+The dev container is configured to pass `/dev/bus/usb` through, but on Windows/WSL2 the tablet must first be attached to WSL. In Windows PowerShell, use `usbipd list` to find its bus ID, then:
+
+```powershell
+usbipd bind --busid YOUR_BUS_ID
+usbipd attach --wsl --busid YOUR_BUS_ID
+```
+
+Re-run `adb devices -l` inside the container and authorize the debugging prompt on the tablet. Alternatively, on Android 11 or later, use **Developer options → Wireless debugging**: run `adb pair TABLET_IP:PAIRING_PORT`, then `adb connect TABLET_IP:ADB_PORT` using the addresses and ports shown on the tablet, and install with the same `adb -s` command.
 
 ## Important limitations
 This is still an MVP, not a production kiosk launcher.

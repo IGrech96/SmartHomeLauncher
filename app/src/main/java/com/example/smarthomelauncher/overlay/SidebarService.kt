@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -13,8 +15,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageView
@@ -22,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.example.smarthomelauncher.MainActivity
+import com.example.smarthomelauncher.idle.ScreenLockAdminReceiver
 
 class SidebarService : Service() {
     companion object {
@@ -29,11 +32,11 @@ class SidebarService : Service() {
         const val ACTION_ACTIVITY = "com.example.smarthomelauncher.USER_ACTIVITY"
         const val SIDEBAR_WIDTH_DP = 90
         const val SIDEBAR_OFFSET_DP = 4
+        private const val TAG = "SidebarService"
     }
 
     private lateinit var windowManager: WindowManager
     private var sidebar: View? = null
-    private var blackout: View? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
     private var dimRunnable: Runnable? = null
@@ -69,7 +72,7 @@ class SidebarService : Service() {
         val dimMinutes = prefs.getInt("dim_timeout_minutes", 5).coerceAtLeast(1)
         val offMinutes = prefs.getInt("off_timeout_minutes", 15).coerceAtLeast(dimMinutes + 1)
         dimRunnable = Runnable { dimScreen() }
-        offRunnable = Runnable { enterWakeOnTouchMode() }
+        offRunnable = Runnable { lockScreenAfterIdle() }
         handler.postDelayed(dimRunnable!!, dimMinutes * 60_000L)
         handler.postDelayed(offRunnable!!, offMinutes * 60_000L)
     }
@@ -78,9 +81,19 @@ class SidebarService : Service() {
         setScreenBrightness(0.06f)
     }
 
-    private fun enterWakeOnTouchMode() {
-        setScreenBrightness(0f)
-        if (::windowManager.isInitialized) showBlackout()
+    private fun lockScreenAfterIdle() {
+        restoreBrightness()
+        val devicePolicyManager = getSystemService(DevicePolicyManager::class.java)
+        val admin = ComponentName(this, ScreenLockAdminReceiver::class.java)
+        if (!devicePolicyManager.isAdminActive(admin)) {
+            Log.w(TAG, "Screen lock skipped because device-admin access is not enabled")
+            return
+        }
+        try {
+            devicePolicyManager.lockNow()
+        } catch (e: SecurityException) {
+            Log.e(TAG, "Unable to lock the screen", e)
+        }
     }
 
     private fun setScreenBrightness(brightness: Float) {
@@ -89,40 +102,6 @@ class SidebarService : Service() {
             it.screenBrightness = brightness
             try { sidebar?.let { view -> windowManager.updateViewLayout(view, it) } } catch (_: Exception) { }
         }
-    }
-
-    private fun showBlackout() {
-        if (blackout != null || !Settings.canDrawOverlays(this)) return
-        val view = View(this).apply {
-            setBackgroundColor(Color.BLACK)
-            setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_DOWN) {
-                    removeBlackout()
-                    restoreBrightness()
-                    resetIdleTimer()
-                }
-                true
-            }
-        }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
-            PixelFormat.OPAQUE
-        ).apply {
-            gravity = Gravity.TOP or Gravity.LEFT
-        }
-        blackout = view
-        windowManager.addView(view, params)
-    }
-
-    private fun removeBlackout() {
-        blackout?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
-        blackout = null
     }
 
     private fun restoreBrightness() {
@@ -135,7 +114,6 @@ class SidebarService : Service() {
     }
 
     private fun removeSidebar() {
-        removeBlackout()
         sidebar?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
         sidebar = null
         layoutParams = null
@@ -189,9 +167,7 @@ class SidebarService : Service() {
             dp(SIDEBAR_WIDTH_DP), WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL

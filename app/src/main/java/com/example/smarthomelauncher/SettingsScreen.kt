@@ -27,6 +27,7 @@ fun SettingsScreen(
     onSave: (String, String, Set<String>, Int, Int) -> Unit,
     onRequestOverlay: () -> Unit,
     onRequestAccessibility: () -> Unit,
+    onRequestDeviceAdmin: () -> Unit,
     onHome: () -> Unit
 ) {
     val context = LocalContext.current
@@ -96,19 +97,22 @@ fun SettingsScreen(
         }
 
         HorizontalDivider()
-        Text("Автоматическое выключение экрана", style = MaterialTheme.typography.titleMedium)
+        Text("Автоматическая блокировка экрана", style = MaterialTheme.typography.titleMedium)
         Text("Этап 1: уменьшить яркость через $dimMinutes мин. бездействия")
         Slider(value = dimMinutes.toFloat(), onValueChange = {
             dimMinutes = it.toInt().coerceIn(1, 59)
             if (offMinutes <= dimMinutes) offMinutes = dimMinutes + 1
         }, valueRange = 1f..59f, steps = 57)
-        Text("Этап 2: полностью затемнить экран через $offMinutes мин. бездействия")
+        Text("Этап 2: заблокировать экран через $offMinutes мин. бездействия")
         Slider(value = offMinutes.toFloat(), onValueChange = {
             offMinutes = it.toInt().coerceIn(dimMinutes + 1, 60)
         }, valueRange = (dimMinutes + 1).toFloat()..60f,
             steps = (60 - dimMinutes - 2).coerceAtLeast(0))
-        Text("Экран не блокируется и остается включенным: касание возвращает обычную яркость. Чтобы отслеживать касания в других приложениях до полного затемнения, включи службу специальных возможностей.",
+        Text("Для блокировки используется стандартный экран блокировки Android. Перед использованием активируй права администратора устройства. Чтобы сбрасывать таймер при касаниях в других приложениях, включи службу специальных возможностей.",
             style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onRequestDeviceAdmin, modifier = Modifier.fillMaxWidth()) {
+            Text("Активировать блокировку экрана")
+        }
         OutlinedButton(onClick = onRequestAccessibility, modifier = Modifier.fillMaxWidth()) {
             Text("Включить пробуждение касанием")
         }
